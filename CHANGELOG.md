@@ -1,5 +1,10 @@
 # Nouveautés d’Image Lab
 
+## 0.3.4
+
+- **Sur téléphone**, les fenêtres de réglages, de sélection de zone et d’historique occupent toute la largeur de l’écran. Faites glisser la poignée pour ajuster la hauteur, ou touchez la croix en haut à gauche pour fermer. Vous pouvez tracer une zone sur l’image sans redimensionner la fenêtre.
+- **Home Assistant 2026.12.** Image Lab a été testé avec la version bêta. Vous le retrouverez dans la catégorie « Reconnaissance d’images » du Marketplace.
+
 ## 0.3.3
 
 - **Installation.** Le README décrit le Marketplace intégré à Home Assistant 2026.11, son ajout depuis un lien et le parcours de configuration. L’installation via HACS reste indiquée pour Core 2026.10.

@@ -3,7 +3,8 @@ const resizableSheet = "ha-resizable-bottom-sheet";
 const mobileDialog = "(max-width: 870px), (max-height: 500px)";
 
 type RouteLoader = HTMLElement & { routerOptions?: { routes?: Record<string, { load?: () => Promise<unknown> }> } };
-type Sheet = HTMLElement & { dismissable?: boolean; persistent?: boolean };
+type PanelResolver = RouteLoader & { hass?: { panels?: Record<string, { component_name: string; url_path: string }> } };
+type Sheet = HTMLElement & { dismissable?: boolean; persistent?: boolean; updateComplete?: Promise<unknown> };
 type Surface = { element: HTMLElement; content: ChildNode[]; sheet?: Sheet };
 
 function registeredSheet() {
@@ -21,8 +22,10 @@ function loadSheet(): Promise<ReturnType<typeof registeredSheet>> {
     if (!customElements.get("ha-panel-config")) {
       const app = document.querySelector("home-assistant");
       const main = app?.shadowRoot?.querySelector("home-assistant-main");
-      const resolver = main?.shadowRoot?.querySelector<RouteLoader>("partial-panel-resolver");
-      await resolver?.routerOptions?.routes?.config?.load?.();
+      const resolver = main?.shadowRoot?.querySelector<PanelResolver>("partial-panel-resolver");
+      const configPanel = Object.values(resolver?.hass?.panels ?? {})
+        .find(panel => panel.component_name === "config");
+      await resolver?.routerOptions?.routes?.[configPanel?.url_path ?? "config"]?.load?.();
     }
     if (customElements.get("ha-panel-config")) {
       const config = document.createElement("ha-panel-config") as RouteLoader;
@@ -40,24 +43,30 @@ export const dialogStyles = `
   }
   .image-lab-modal::backdrop { background: var(--ha-bottom-sheet-scrim-color, var(--mdc-dialog-scrim-color, rgb(0 0 0 / .32))); }
   .image-lab-modal > * {
+    position: fixed; inset: 0;
     --ha-bottom-sheet-handle-padding: 0px;
     --ha-bottom-sheet-scrim-color: transparent;
     --ha-bottom-sheet-surface-background: var(--ha-dialog-surface-background, var(--card-background-color));
-    --ha-bottom-sheet-inset-left: var(--safe-area-inset-left, 0px);
-    --ha-bottom-sheet-inset-right: var(--safe-area-inset-right, 0px);
+    --ha-bottom-sheet-inset-left: 0px;
+    --ha-bottom-sheet-inset-right: 0px;
   }
   .image-lab-sheet {
     display: flex; flex-direction: column; flex: 1; min-height: 0;
-    box-sizing: border-box; padding-block: 20px var(--safe-area-inset-bottom, 0px);
+    box-sizing: border-box; padding-block-start: 20px;
+    padding-left: var(--safe-area-inset-left, 0px);
+    padding-right: var(--safe-area-inset-right, 0px);
   }
-  .image-lab-sheet > ha-dialog-header { flex: none; }
+  .image-lab-sheet > ha-dialog-header { flex: none; touch-action: none; }
   .image-lab-sheet-body {
     flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain;
-    padding: var(--ha-space-4, 16px);
+    padding: 20px;
+  }
+  .image-lab-sheet-body:last-child {
+    padding-block-end: max(20px, var(--safe-area-inset-bottom, 0px));
   }
   .image-lab-sheet-footer {
     flex: none; border-top: 1px solid var(--divider-color);
-    padding: var(--ha-space-3, 12px) var(--ha-space-4, 16px);
+    padding: 12px 20px max(12px, var(--safe-area-inset-bottom, 0px));
   }
   @media ${mobileDialog} {
     image-lab-dialog > ha-dialog {
@@ -103,7 +112,9 @@ class ImageLabDialog extends HTMLElement {
 
   private async show() {
     const request = ++this.request;
-    const tag = matchMedia(mobileDialog).matches ? await loadSheet() : undefined;
+    const root = this.getRootNode();
+    const narrow = root instanceof ShadowRoot && root.host.hasAttribute("narrow");
+    const tag = narrow || matchMedia(mobileDialog).matches ? await loadSheet() : undefined;
     if (!this.isConnected || request !== this.request || !this.hasAttribute("open")) return;
     const content = Array.from(this.childNodes);
     this.hidden = false;
@@ -159,8 +170,10 @@ class ImageLabDialog extends HTMLElement {
       else if (node instanceof HTMLElement && node.slot === "footer") footer.append(node);
       else body.append(node);
     }
-    // Give scrolling, panning and drawing to the form. Only the handle resizes the sheet.
-    frame.addEventListener("touchstart", event => event.stopPropagation(), { passive: true });
+    // Leave resizing to the native handle and keep scrolling, panning and drawing in the content.
+    for (const contentArea of [body, footer]) {
+      contentArea.addEventListener("touchstart", event => event.stopPropagation(), { passive: true });
+    }
     frame.append(header, body);
     if (footer.childElementCount) frame.append(footer);
     sheet.append(frame);
@@ -176,6 +189,10 @@ class ImageLabDialog extends HTMLElement {
     // Keep the page behind the native sheet inert, with native focus restoration.
     element.showModal();
     element.append(sheet);
+    if (tag === resizableSheet) {
+      // The legacy sheet enables its full resize range after the opening transition.
+      void sheet.updateComplete?.then(() => sheet.getBoundingClientRect());
+    }
     (frame.querySelector<HTMLElement>("[autofocus]") ?? close).focus({ preventScroll: true });
   }
 

@@ -1,5 +1,10 @@
 # Nouveautés d’Image Lab
 
+## 0.3.5
+
+- **Fenêtres sur mobile.** Les marges sont harmonisées avec celles d’Alert Manager. Les fenêtres s’affichent sur toute la largeur. Faites glisser la poignée pour ajuster leur hauteur.
+- **Images de référence.** Le bouton « + » est placé à droite du champ « Nouvel état », sur la même ligne.
+
 ## 0.3.4
 
 - **Sur téléphone**, les fenêtres de réglages, de sélection de zone et d’historique occupent toute la largeur de l’écran. Faites glisser la poignée pour ajuster la hauteur, ou touchez la croix en haut à gauche pour fermer. Vous pouvez tracer une zone sur l’image sans redimensionner la fenêtre.

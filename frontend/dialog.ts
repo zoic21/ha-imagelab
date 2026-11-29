@@ -52,18 +52,21 @@ export const dialogStyles = `
   }
   .image-lab-sheet {
     display: flex; flex-direction: column; flex: 1; min-height: 0;
-    box-sizing: border-box; padding-block: 20px var(--safe-area-inset-bottom, 0px);
+    box-sizing: border-box; padding-block-start: 20px;
     padding-left: var(--safe-area-inset-left, 0px);
     padding-right: var(--safe-area-inset-right, 0px);
   }
   .image-lab-sheet > ha-dialog-header { flex: none; touch-action: none; }
   .image-lab-sheet-body {
     flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain;
-    padding: var(--ha-space-4, 16px);
+    padding: 20px;
+  }
+  .image-lab-sheet-body:last-child {
+    padding-block-end: max(20px, var(--safe-area-inset-bottom, 0px));
   }
   .image-lab-sheet-footer {
     flex: none; border-top: 1px solid var(--divider-color);
-    padding: var(--ha-space-3, 12px) var(--ha-space-4, 16px);
+    padding: 12px 20px max(12px, var(--safe-area-inset-bottom, 0px));
   }
   @media ${mobileDialog} {
     image-lab-dialog > ha-dialog {

@@ -13,7 +13,7 @@ const engineNames = { pillow: "Pillow", tarsius: "Tarsius (ncnn)" };
 const tabs = ["preview", "references", "history", "settings"];
 const accept = "image/jpeg,image/png,image/webp";
 const actionIcons = {
-    add_state: "plus", cancel: "close", classify: "tag-plus-outline",
+    cancel: "close", classify: "tag-plus-outline",
     correct: "tag-edit-outline", edit_zone: "crop",
     move: "arrow-right", reload: "refresh", remove: "delete-outline",
     rename: "pencil-outline", save: "content-save-outline",
@@ -26,8 +26,6 @@ template.innerHTML = `
     :host { display:block; margin-top: 12px; }
     [hidden] { display:none !important; }
     .row { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
-    .fieldRow { align-items:flex-start; }
-    .fieldActions { min-height:var(--ha-space-14, 56px); }
     ${profileTabsStyles}
     [role="tabpanel"] { padding-block-start: var(--ha-space-4, 16px); }
     ha-input, ha-select { min-width:0; max-width:100%; }
@@ -104,6 +102,7 @@ template.innerHTML = `
     .stateActions {
       display:flex; align-items:center; min-height:var(--ha-space-14, 56px);
     }
+    #addState { color:var(--primary-color); }
     .stateActions .removeState { color:var(--error-color); }
     .referenceGrid {
       display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%, 180px),1fr));
@@ -181,9 +180,11 @@ template.innerHTML = `
     </div>
   </section>
   <section id="references" role="tabpanel" hidden>
-    <form id="stateForm" class="row fieldRow">
+    <form id="stateForm" class="stateEditor">
       <ha-input id="stateName" required maxlength="120" enterkeyhint="done"></ha-input>
-      <div class="row fieldActions"><ha-button id="addState" variant="brand"></ha-button></div>
+      <div class="stateActions">
+        <ha-icon-button id="addState"><ha-icon icon="mdi:plus" aria-hidden="true"></ha-icon></ha-icon-button>
+      </div>
     </form>
     <p id="stateMessage" class="secondary"></p>
     <div id="gallery"></div>
@@ -394,7 +395,6 @@ export class ImageLabComparison extends HTMLElement {
         const names = {
             analysisSettingsTitle: "analysis",
             captureAdd: "classify",
-            addState: "add_state",
             reload: "reload",
             matchCaption: "closest",
             openCaptureLabel: "open_capture",
@@ -413,6 +413,7 @@ export class ImageLabComparison extends HTMLElement {
         }
         this.get("matchLink").setAttribute("label", this.labels.view_reference);
         this.get("matchLink").title = this.labels.view_reference;
+        this.get("addState").setAttribute("label", this.labels.add_state);
         this.get("captureDialog").setAttribute("header-title", this.labels.currentCapture);
         this.get("captureDialog").setAttribute("close-label", this.common.close);
         this.get("stateName").setAttribute("label", this.labels.new_state);

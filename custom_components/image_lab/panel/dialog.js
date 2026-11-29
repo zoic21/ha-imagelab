@@ -18,7 +18,9 @@ function loadSheet() {
             const app = document.querySelector("home-assistant");
             const main = app?.shadowRoot?.querySelector("home-assistant-main");
             const resolver = main?.shadowRoot?.querySelector("partial-panel-resolver");
-            await resolver?.routerOptions?.routes?.config?.load?.();
+            const configPanel = Object.values(resolver?.hass?.panels ?? {})
+                .find(panel => panel.component_name === "config");
+            await resolver?.routerOptions?.routes?.[configPanel?.url_path ?? "config"]?.load?.();
         }
         if (customElements.get("ha-panel-config")) {
             const config = document.createElement("ha-panel-config");
@@ -35,17 +37,20 @@ export const dialogStyles = `
   }
   .image-lab-modal::backdrop { background: var(--ha-bottom-sheet-scrim-color, var(--mdc-dialog-scrim-color, rgb(0 0 0 / .32))); }
   .image-lab-modal > * {
+    position: fixed; inset: 0;
     --ha-bottom-sheet-handle-padding: 0px;
     --ha-bottom-sheet-scrim-color: transparent;
     --ha-bottom-sheet-surface-background: var(--ha-dialog-surface-background, var(--card-background-color));
-    --ha-bottom-sheet-inset-left: var(--safe-area-inset-left, 0px);
-    --ha-bottom-sheet-inset-right: var(--safe-area-inset-right, 0px);
+    --ha-bottom-sheet-inset-left: 0px;
+    --ha-bottom-sheet-inset-right: 0px;
   }
   .image-lab-sheet {
     display: flex; flex-direction: column; flex: 1; min-height: 0;
     box-sizing: border-box; padding-block: 20px var(--safe-area-inset-bottom, 0px);
+    padding-left: var(--safe-area-inset-left, 0px);
+    padding-right: var(--safe-area-inset-right, 0px);
   }
-  .image-lab-sheet > ha-dialog-header { flex: none; }
+  .image-lab-sheet > ha-dialog-header { flex: none; touch-action: none; }
   .image-lab-sheet-body {
     flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain;
     padding: var(--ha-space-4, 16px);
@@ -100,7 +105,9 @@ class ImageLabDialog extends HTMLElement {
     }
     async show() {
         const request = ++this.request;
-        const tag = matchMedia(mobileDialog).matches ? await loadSheet() : undefined;
+        const root = this.getRootNode();
+        const narrow = root instanceof ShadowRoot && root.host.hasAttribute("narrow");
+        const tag = narrow || matchMedia(mobileDialog).matches ? await loadSheet() : undefined;
         if (!this.isConnected || request !== this.request || !this.hasAttribute("open"))
             return;
         const content = Array.from(this.childNodes);
@@ -162,8 +169,10 @@ class ImageLabDialog extends HTMLElement {
             else
                 body.append(node);
         }
-        // Give scrolling, panning and drawing to the form. Only the handle resizes the sheet.
-        frame.addEventListener("touchstart", event => event.stopPropagation(), { passive: true });
+        // Leave resizing to the native handle and keep scrolling, panning and drawing in the content.
+        for (const contentArea of [body, footer]) {
+            contentArea.addEventListener("touchstart", event => event.stopPropagation(), { passive: true });
+        }
         frame.append(header, body);
         if (footer.childElementCount)
             frame.append(footer);
@@ -182,6 +191,10 @@ class ImageLabDialog extends HTMLElement {
         // Keep the page behind the native sheet inert, with native focus restoration.
         element.showModal();
         element.append(sheet);
+        if (tag === resizableSheet) {
+            // The legacy sheet enables its full resize range after the opening transition.
+            void sheet.updateComplete?.then(() => sheet.getBoundingClientRect());
+        }
         (frame.querySelector("[autofocus]") ?? close).focus({ preventScroll: true });
     }
     updateSurface() {

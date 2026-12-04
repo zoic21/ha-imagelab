@@ -24,6 +24,8 @@ def test_binary_mapping_never_treats_uncertainty_as_closed():
     profile = entry("binary", on_state="a", off_state="b", binary_class="opening")
     entity = ImageLabBinarySensor(profile)
     assert entity.is_on is None
+    assert entity.has_entity_name
+    assert entity.unique_id == "profile_binary"
     for state, expected in (("a", True), ("b", False), ("unmapped", None)):
         profile.runtime_data.entity_response = {
             "status": "ok",
@@ -42,6 +44,8 @@ def test_binary_mapping_never_treats_uncertainty_as_closed():
 def test_detection_publishes_zero_and_rejects_truncated_counts():
     profile = entry("count")
     sensor = ImageLabSensor(profile)
+    assert sensor.has_entity_name
+    assert sensor.unique_id == "profile_count"
     profile.runtime_data.entity_response = {
         "status": "ok",
         "data": {"count": 0, "truncated": False},

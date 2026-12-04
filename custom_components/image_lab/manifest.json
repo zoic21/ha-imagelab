@@ -23,7 +23,7 @@
   "iot_class": "calculated",
   "issue_tracker": "https://github.com/zoic21/ha-imagelab/issues",
   "requirements": [
-    "ncnn>=1.0.20261020",
+    "ncnn==1.0.20261020",
     "tarsius==0.5.3"
   ],
   "version": "0.3.3"

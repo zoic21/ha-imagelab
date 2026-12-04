@@ -3,7 +3,7 @@ import { actionLabel } from "./action.js";
 import { createDialog } from "./dialog.js";
 import { numberField } from "./number-field.js";
 export async function editZone(host, region, labels, url, request, signal, onSaved) {
-    const dialog = createDialog(labels.zone, labels.close);
+    const dialog = createDialog(labels.zone, labels);
     dialog.innerHTML = `
     <style>
     .zoneFrame { position:relative; touch-action:none; user-select:none; cursor:crosshair;

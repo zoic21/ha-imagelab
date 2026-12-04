@@ -218,5 +218,13 @@
     "abort": {
       "open_panel": "Open [Image Lab](/image-lab), then Settings → Publication."
     }
+  },
+  "exceptions": {
+    "analysis_not_found": {
+      "message": "Image Lab analysis {profile_id} was not found."
+    },
+    "analysis_failed": {
+      "message": "Image Lab could not run the analysis ({reason})."
+    }
   }
 }

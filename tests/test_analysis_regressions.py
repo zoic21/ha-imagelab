@@ -14,9 +14,11 @@ from aiohttp.test_utils import TestClient, TestServer, make_mocked_request
 from homeassistant.components.http import KEY_HASS, KEY_HASS_USER
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers.http import KEY_AUTHENTICATED
 from PIL import Image, JpegImagePlugin
 
+from custom_components import image_lab
 from custom_components.image_lab import ImageLabPreviewView, ImportedThumbnailView
 from custom_components.image_lab import analysis, config_flow, object_detection, output
 from custom_components.image_lab.comparison_store import ComparisonStore
@@ -555,5 +557,46 @@ def test_analysis_worker_does_not_block_the_home_assistant_loop(tmp_path, monkey
         result = await analysis.async_analyze(hass, entry.entry_id)
         assert result.response["status"] == "ok"
         assert loop_ran.is_set()
+
+    asyncio.run(run())
+
+
+def test_analyze_action_distinguishes_errors_from_indeterminate_results(tmp_path, monkeypatch):
+    async def run():
+        hass = HomeAssistant(str(tmp_path))
+        entry = loaded_entry("comparison")
+        result = Mock(response={"status": "unknown", "data": {"state": "unknown"}})
+        manual = AsyncMock(return_value=(result, None))
+        entry.runtime_data = SimpleNamespace(async_run_manual=manual)
+        hass.config_entries = SimpleNamespace(
+            async_get_entry=lambda profile_id: entry if profile_id == entry.entry_id else None,
+            flow=Mock(),
+        )
+        hass.http = SimpleNamespace(register_view=Mock(), async_register_static_paths=AsyncMock())
+        monkeypatch.setattr(image_lab, "async_register_commands", Mock())
+        monkeypatch.setattr(image_lab, "async_get_integration", AsyncMock(return_value=SimpleNamespace(version="test")))
+        monkeypatch.setattr(image_lab.panel_custom, "async_register_panel", AsyncMock())
+        assert await image_lab.async_setup(hass, {})
+
+        async def analyze(profile_id):
+            return await hass.services.async_call(
+                "image_lab", "analyze", {"profile_id": profile_id}, blocking=True, return_response=True
+            )
+
+        with pytest.raises(ServiceValidationError) as invalid:
+            await analyze("missing")
+        assert invalid.value.translation_key == "analysis_not_found"
+        assert invalid.value.translation_placeholders == {"profile_id": "missing"}
+        manual.assert_not_called()
+
+        assert await analyze(entry.entry_id) == result.response
+        manual.assert_awaited_once_with()
+
+        result.response = {"status": "error", "reason": "source_unavailable", "data": {}}
+        with pytest.raises(HomeAssistantError) as failed:
+            await analyze(entry.entry_id)
+        assert type(failed.value) is HomeAssistantError
+        assert failed.value.translation_key == "analysis_failed"
+        assert failed.value.translation_placeholders == {"reason": "source_unavailable"}
 
     asyncio.run(run())

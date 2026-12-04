@@ -9,7 +9,7 @@ export async function editZone(
   url: string, request: (url: string, options?: RequestInit) => Promise<Response>,
   signal: AbortSignal, onSaved?: (region: Region | null) => void,
 ) {
-  const dialog = createDialog(labels.zone, labels.close);
+  const dialog = createDialog(labels.zone, labels);
   dialog.innerHTML = `
     <style>
     .zoneFrame { position:relative; touch-action:none; user-select:none; cursor:crosshair;

@@ -375,6 +375,8 @@ class CameraSchedule:
 class OutputEntity(CoordinatorEntity[OutputCoordinator]):
     """Share naming, identity and availability across the two entity platforms."""
 
+    _attr_has_entity_name = True
+
     def __init__(self, entry: ConfigEntry) -> None:
         super().__init__(entry.runtime_data)
         self._attr_name = entry.title

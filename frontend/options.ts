@@ -117,7 +117,7 @@ export async function runProfileFlow(host: HTMLElement, hass: Client,
   const successReason = mode === "configure" ? "reconfigure_successful" :
     mode === "rename" ? "rename_successful" : undefined;
   const title = { create: labels.add, configure: labels.editSource, rename: labels.rename }[mode];
-  const dialog = createDialog(title, labels.close);
+  const dialog = createDialog(title, labels);
   dialog.innerHTML = `<p class="description" hidden></p><ha-alert alert-type="error" hidden></ha-alert>
     <ha-form hidden></ha-form>
     <ha-dialog-footer slot="footer"><ha-button slot="primaryAction" variant="brand" disabled></ha-button>

@@ -131,6 +131,26 @@ class ImageLabDialog extends HTMLElement {
         const element = document.createElement("ha-dialog");
         const surface = this.surface = { element, content };
         this.updateSurface();
+        element.addEventListener("opened", event => {
+            if (event.target !== element)
+                return;
+            const webAwesome = element.shadowRoot?.querySelector("wa-dialog");
+            const dialog = webAwesome?.shadowRoot?.querySelector("dialog");
+            if (!dialog)
+                return;
+            const title = element.getAttribute("header-title");
+            // Older HA uses a Web Awesome dialog that references its hidden header.
+            if (title && dialog.getAttribute("aria-labelledby") === "title" &&
+                !webAwesome?.shadowRoot?.getElementById("title")) {
+                dialog.removeAttribute("aria-labelledby");
+                dialog.setAttribute("aria-label", title);
+            }
+            const descriptionId = element.getAttribute("aria-describedby");
+            const description = descriptionId && element.querySelector(`#${CSS.escape(descriptionId)}`);
+            if (description && dialog.ariaDescribedByElements?.length === 0) {
+                dialog.ariaDescribedByElements = [description];
+            }
+        });
         element.addEventListener("closed", event => {
             if (event.target !== element)
                 return;

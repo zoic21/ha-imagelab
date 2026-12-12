@@ -54,7 +54,7 @@ La publication dans Home Assistant se configure dans **Image Lab → Réglages �
 | Palette | Couleur dominante au format hexadécimal |
 | Lecture de compteur | Index cumulé pour l’eau, le gaz ou l’électricité, activé à la création |
 
-Pour suivre un volet, créer les états **Ouvert** et **Fermé** dans **Références**, y classer des captures de la caméra et régler les seuils dans **Réglages**. Dans **Publication**, choisir **Capteur binaire**, sélectionner la classe **Ouverture**, associer **Ouvert** à « activé » et **Fermé** à « désactivé ». Une image ambiguë ou un troisième état donne `unknown`. Une caméra inaccessible donne `unavailable`. Les associations survivent au renommage d’un état.
+Pour suivre un volet, créer les états **Ouvert** et **Fermé** dans **Références**, y classer des captures de la caméra et régler les seuils dans **Réglages**. Dans **Publication**, choisir **Capteur binaire**, sélectionner la classe **Ouverture**, associer **Ouvert** à « activé » et **Fermé** à « désactivé ». Une image ambiguë ou un troisième état donne `unknown`. Une caméra inaccessible donne `unavailable`. Les associations survivent au renommage d’un état. Pour supprimer un état associé, modifiez d’abord l’association dans **Publication** ou désactivez la sortie binaire.
 
 Le capteur de palette expose toutes les couleurs dans les attributs `palette_hex` et `palette_rgb`. Les deux entités de détection d’objets exposent `objects` (catégorie, confiance et cadre normalisé pour chaque objet), `counts` (nombre par catégorie), `count` et `truncated`.
 
@@ -64,7 +64,7 @@ Dans la fiche de l’analyse, ouvrir **Réglages → Publication**. Avec une cam
 
 Dans **Publication**, le champ **Confirmation** s’applique aux analyses caméra lancées selon l’intervalle configuré dans Image Lab. Le délai accepte de 1 à 60 secondes. La valeur 0 désactive la confirmation. Le premier état connu est publié immédiatement. Lorsqu’une analyse planifiée détecte un changement, Image Lab attend le délai choisi et prend une nouvelle photo. Deux valeurs identiques publient le nouvel état. Une seconde valeur différente ou indéterminée conserve l’état précédent jusqu’à la prochaine analyse. Une erreur de caméra rend l’entité indisponible.
 
-Le bouton **Tester** et l’action `image_lab.analyze` traitent une seule capture et publient son résultat immédiatement, y compris quand Home Assistant exécute l’action dans une automatisation. En comparaison planifiée, les deux prises de vue suivent les réglages de captures automatiques du profil.
+Le bouton **Tester** et l’action `image_lab.analyze` traitent une seule capture et publient son résultat immédiatement, y compris quand Home Assistant exécute l’action dans une automatisation. Si une confirmation est encore dans son délai d’attente, la demande manuelle interrompt ce délai et prend sa propre photo. En comparaison planifiée, les deux prises de vue suivent les réglages de captures automatiques du profil.
 
 ### Suivre plusieurs zones sur une caméra
 
@@ -92,7 +92,7 @@ Un changement de caméra remet la zone à l’image entière et suspend la recon
 
 Dans **Réglages → Moteur de comparaison**, choisir **Pillow** ou **Tarsius (ncnn)**. **Enregistrer** applique le moteur aux tests, à l’action et aux analyses périodiques. Les profils existants utilisent Pillow par défaut.
 
-Pillow mesure une distance (la plus petite gagne) et utilise les deux seuils du profil. Tarsius mesure une similarité (la plus grande gagne) avec son propre critère de décision. Il utilise la même zone et la même galerie, avec au moins deux états et une référence exploitable par état. Home Assistant installe Tarsius à sa première utilisation. Une analyse indécise donne `unknown`.
+Pillow mesure une distance (la plus petite gagne) et utilise les deux seuils du profil. Tarsius mesure une similarité (la plus grande gagne) avec son propre critère de décision. Il utilise la même zone et la même galerie, avec au moins deux états et une référence exploitable par état. Une analyse indécise donne `unknown`.
 
 Les originaux sont conservés dans la configuration Home Assistant. Le cadrage s’applique à chaque image lors du calcul.
 

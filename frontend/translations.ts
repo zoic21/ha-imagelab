@@ -244,6 +244,7 @@ export const comparisonStrings = {
     source_no_image: "The source returned no image.",
     capture_expired: "The capture expired. Select “Test” again.",
     duplicate_state: "A state with that name already exists.",
+    state_in_use: "This state is used by the binary sensor. Change its mapping in Settings → Publication first.",
     state_not_empty: "Move or remove the images before deleting the state.",
     profile_unavailable: "This analysis is unavailable.",
     profile_not_found: "This analysis was removed.",
@@ -330,6 +331,7 @@ export const comparisonStrings = {
     source_no_image: "La source ne fournit pas d’image.",
     capture_expired: "La capture a expiré. Sélectionnez à nouveau « Tester ».",
     duplicate_state: "Un état porte déjà ce nom.",
+    state_in_use: "Le capteur binaire utilise cet état. Modifiez d’abord son association dans Réglages → Publication.",
     state_not_empty:
       "Déplacez ou supprimez les images avant de supprimer l’état.",
     profile_unavailable: "Cette analyse est indisponible.",

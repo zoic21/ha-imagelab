@@ -88,6 +88,10 @@ def scheduled_frame(
     return task
 
 
+class _ConfirmationSuperseded(Exception):
+    """A manual request takes precedence over a pending second snapshot."""
+
+
 class OutputCoordinator(DataUpdateCoordinator[ServiceResponse]):
     """Serialize, record and publish analyses of one profile."""
 
@@ -108,6 +112,8 @@ class OutputCoordinator(DataUpdateCoordinator[ServiceResponse]):
         self._retained: ServiceResponse | None = None
         self._unloaded = asyncio.Event()
         entry.async_on_unload(self._unloaded.set)
+        self._wake_confirmation = asyncio.Event()
+        entry.async_on_unload(self._wake_confirmation.set)
         super().__init__(
             hass,
             _LOGGER,
@@ -196,6 +202,8 @@ class OutputCoordinator(DataUpdateCoordinator[ServiceResponse]):
     async def async_run_manual(self) -> tuple[AnalysisResult, Observation | None]:
         """Record and publish the first observation from an on-demand analysis."""
 
+        self._wake_confirmation.set()
+
         async def run() -> tuple[AnalysisResult, Observation | None]:
             async with self.analysis_lock:
                 if self._unloaded.is_set():
@@ -229,7 +237,11 @@ class OutputCoordinator(DataUpdateCoordinator[ServiceResponse]):
         async with self.analysis_lock:
             if self._unloaded.is_set():
                 return
-            result, _ = await self._observe(frame)
+            self._wake_confirmation.clear()
+            try:
+                result, _ = await self._observe(frame)
+            except _ConfirmationSuperseded:
+                return
             if not self._unloaded.is_set():
                 self.async_set_updated_data(result.response)
 
@@ -279,9 +291,10 @@ class ConfirmingOutputCoordinator(OutputCoordinator):
         if entry.data[CONF_MODULE] == "comparison":
             await self._save_observation(first, manual=False)
 
-        # Unloading the profile wakes the delay without taking another snapshot.
+        # Keep the lock across both measurements. A manual request can wake
+        # this wait without cancelling a camera task shared with other profiles.
         try:
-            await asyncio.wait_for(self._unloaded.wait(), delay)
+            await asyncio.wait_for(self._wake_confirmation.wait(), delay)
         except TimeoutError:
             pass
         if self._unloaded.is_set():
@@ -292,6 +305,8 @@ class ConfirmingOutputCoordinator(OutputCoordinator):
                 "reason": "profile_unavailable",
             })
 
+        if self._wake_confirmation.is_set():
+            raise _ConfirmationSuperseded
         camera = resolve_entity_id(self.hass, entry.data[CONF_ENTITY_ID])
         confirmation_frame = scheduled_frame(self.hass, camera)
         second = await async_analyze(
@@ -351,7 +366,10 @@ class CameraSchedule:
         )
 
     async def _run(self, camera: str, group: list[OutputCoordinator]) -> None:
-        group = [c for c in group if c in self.profiles and c not in self.active]
+        group = [
+            c for c in group
+            if c in self.profiles and c not in self.active and not c.analysis_lock.locked()
+        ]
         if not group:
             return
         frame = scheduled_frame(self.hass, camera)

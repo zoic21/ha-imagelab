@@ -222,6 +222,8 @@ class ImageLabDialog extends HTMLElement {
     if (!surface) return;
     const { element } = surface;
     if (element instanceof HTMLDialogElement) {
+      // showModal() escapes inert ancestors. Lock the actual modal during saves.
+      element.inert = this.inert;
       const title = this.getAttribute("header-title") ?? "";
       const subtitle = this.getAttribute("header-subtitle") ?? "";
       this.titleElement!.textContent = title;

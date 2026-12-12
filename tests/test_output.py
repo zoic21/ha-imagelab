@@ -127,6 +127,7 @@ def test_confirmation_compares_state_ids_and_keeps_rejected_changes_out_of_entit
             data={"source_type": "camera", "module": "comparison", "entity_id": "camera.door"},
         )
         coord._unloaded = asyncio.Event()
+        coord._wake_confirmation = asyncio.Event()
         coord._confirmed = None
         coord._retained = None
         coord.data = None

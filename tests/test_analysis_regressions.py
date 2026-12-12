@@ -240,6 +240,7 @@ def test_test_source_publishes_the_first_capture_over_websocket(monkeypatch):
         coordinator.config_entry = entry
         coordinator.analysis_lock = asyncio.Lock()
         coordinator._unloaded = asyncio.Event()
+        coordinator._wake_confirmation = asyncio.Event()
         coordinator._confirmed = coordinator._retained = {"status": "ok", "data": {"state_id": "closed"}}
         coordinator._save_observation = AsyncMock(return_value={
             "id": "capture", "time": "now", "manual": True, "response": response,
@@ -598,5 +599,110 @@ def test_analyze_action_distinguishes_errors_from_indeterminate_results(tmp_path
         assert type(failed.value) is HomeAssistantError
         assert failed.value.translation_key == "analysis_failed"
         assert failed.value.translation_placeholders == {"reason": "source_unavailable"}
+
+    asyncio.run(run())
+
+
+def test_mapped_state_cannot_be_deleted(tmp_path):
+    async def run():
+        entry = loaded_entry("comparison")
+        hass = HomeAssistant(str(tmp_path))
+        hass.config_entries = SimpleNamespace(async_get_entry=lambda _: entry)
+        store = ComparisonStore(hass, entry.entry_id)
+        for name in ("Open", "Closed", "Other"):
+            gallery = await store.async_mutate("state", {"name": name})
+        opened, closed, other = (item["id"] for item in gallery["states"])
+        entry.options = {"output": "binary", "on_state": opened, "off_state": closed}
+        for state_id in (opened, closed):
+            with pytest.raises(ImageError, match="state_in_use"):
+                await store.async_mutate("delete_state", {"state_id": state_id})
+        gallery = await store.async_mutate("delete_state", {"state_id": other})
+        assert [item["id"] for item in gallery["states"]] == [opened, closed]
+
+    asyncio.run(run())
+
+
+def test_manual_request_preempts_confirmation_without_publishing_candidate(tmp_path, monkeypatch):
+    async def run():
+        entry = loaded_entry("comparison")
+        entry.title = "Door"
+        entry.async_on_unload = Mock()
+        entry.options = {"output": "enum", "confirmation_seconds": 60}
+        hass = HomeAssistant(str(tmp_path))
+        hass.config_entries = SimpleNamespace(async_get_entry=lambda _: entry)
+        coord = ConfirmingOutputCoordinator(hass, entry, "enum")
+        closed = {"status": "ok", "data": {"state_id": "closed"}}
+        opened = {"status": "ok", "data": {"state_id": "open"}}
+        coord._confirmed = closed
+        first_saved = asyncio.Event()
+        frame = validate_image(camera_jpeg())
+        analyze = AsyncMock(side_effect=[
+            analysis.AnalysisResult(opened, frame), analysis.AnalysisResult(closed, frame),
+        ])
+
+        async def save(result, manual):
+            if not manual:
+                first_saved.set()
+
+        monkeypatch.setattr(output, "async_analyze", analyze)
+        monkeypatch.setattr(coord, "_save_observation", save)
+        publish = Mock(wraps=coord.async_set_updated_data)
+        monkeypatch.setattr(coord, "async_set_updated_data", publish)
+        capture = asyncio.create_task(asyncio.sleep(0, result=frame))
+        recurring = asyncio.create_task(coord.async_process_capture(capture))
+        async with asyncio.timeout(3):
+            await first_saved.wait()
+            await coord.async_run_manual()
+            await recurring
+        assert [call.kwargs["scheduled_capture"] for call in analyze.await_args_list] == [capture, None]
+        publish.assert_called_once_with(closed)
+        assert coord.entity_response == closed
+
+    asyncio.run(run())
+
+
+def test_busy_profiles_skip_capture_unless_another_zone_needs_it(monkeypatch):
+    async def run():
+        frame = validate_image(camera_jpeg())
+        acquire = AsyncMock(return_value=frame)
+        monkeypatch.setattr(output, "async_get_frame", acquire)
+        hass = SimpleNamespace(data={}, async_create_task=asyncio.create_task)
+        schedule = output.CameraSchedule(hass)
+        busy, free = [
+            Mock(analysis_lock=asyncio.Lock(), async_process_capture=AsyncMock())
+            for _ in range(2)
+        ]
+        schedule.profiles = {busy: 1, free: 1}
+        async with busy.analysis_lock:
+            await schedule._run("camera.door", [busy])
+            acquire.assert_not_awaited()
+            await schedule._run("camera.door", [busy, free])
+        acquire.assert_awaited_once()
+        free.async_process_capture.assert_awaited_once()
+        busy.async_process_capture.assert_not_awaited()
+
+    asyncio.run(run())
+
+
+def test_full_frame_region_preserves_original_and_palette():
+    frame = validate_image(camera_jpeg())
+    plain, _ = analysis.extract_palette(frame, 5)
+    full, preview = analysis.extract_palette(frame, 5, {"x": 0, "y": 0, "width": 1, "height": 1})
+    assert preview is frame
+    assert plain.data == full.data
+
+
+def test_manual_preview_distinguishes_capture_failure_from_storage_failure():
+    async def run():
+        entry = loaded_entry("comparison")
+        run_manual = AsyncMock()
+        entry.runtime_data = SimpleNamespace(async_run_manual=run_manual)
+        error = {"status": "error", "reason": "source_unavailable", "data": {}}
+        run_manual.return_value = (analysis.AnalysisResult(error), None)
+        assert await analysis.async_run_preview(entry) == {**error, "image_id": None}
+        frame = validate_image(camera_jpeg())
+        run_manual.return_value = (analysis.AnalysisResult({"status": "ok", "data": {}}, frame), None)
+        with pytest.raises(ImageError, match="storage_error"):
+            await analysis.async_run_preview(entry)
 
     asyncio.run(run())

@@ -235,7 +235,7 @@ export class ImageLabComparison extends HTMLElement {
     result;
     captured = false;
     activity;
-    refreshPreview = false;
+    pendingRefresh;
     frameUrl;
     matchUrl;
     thumbnailUrls = [];
@@ -435,7 +435,7 @@ export class ImageLabComparison extends HTMLElement {
         this.result = undefined;
         this.captured = false;
         this.activity = undefined;
-        this.refreshPreview = false;
+        this.pendingRefresh = undefined;
         this.matchId = undefined;
         this.setFrame();
         this.setMatch();
@@ -481,7 +481,8 @@ export class ImageLabComparison extends HTMLElement {
     }
     show(tab) {
         const changed = tab !== this.tab;
-        this.refreshPreview = tab === "preview" && this.tab !== tab && Boolean(this.gallery);
+        this.pendingRefresh = changed && this.gallery && (tab === "preview" || tab === "history")
+            ? tab : undefined;
         this.tab = tab;
         for (const key of tabs)
             this.get(key).hidden = tab !== key;
@@ -489,22 +490,24 @@ export class ImageLabComparison extends HTMLElement {
             this.history.clear();
         if (tab === "references")
             this.renderGallery();
-        else {
+        else
             this.clearThumbnails();
-            if (tab === "history")
-                void this.loadHistory();
-        }
         this.refresh();
-        this.loadLatestIfNeeded();
+        this.refreshTabIfNeeded();
         if (changed)
             this.dispatchEvent(new CustomEvent("analysis-tab-changed", {
                 detail: tab === "preview" ? "result" : tab,
             }));
     }
-    loadLatestIfNeeded() {
-        if (!this.refreshPreview || this.activity)
+    refreshTabIfNeeded() {
+        if (!this.pendingRefresh || this.activity)
             return;
-        this.refreshPreview = false;
+        const tab = this.pendingRefresh;
+        this.pendingRefresh = undefined;
+        if (tab === "history") {
+            void this.loadHistory();
+            return;
+        }
         void this.task(async (signal) => {
             const latest = await this.request("/latest", signal);
             if (latest && this.tab === "preview" && (latest.image_id !== this.result?.image_id || !this.frameUrl))
@@ -563,7 +566,7 @@ export class ImageLabComparison extends HTMLElement {
                 this.activity = undefined;
                 this.progress();
                 this.refresh();
-                this.loadLatestIfNeeded();
+                this.refreshTabIfNeeded();
             }
         }
     }
@@ -626,13 +629,8 @@ export class ImageLabComparison extends HTMLElement {
             if (result.status === "error")
                 throw new Error(result.reason ?? "failed");
             await this.displayObservation(result, signal);
-            if (this.tab === "history") {
-                this.setGallery(await this.request("", signal));
-                this.renderHistory();
-            }
-            else if (this.tab === "references") {
+            if (this.tab === "references")
                 this.renderGallery();
-            }
         }, "analyzing");
     }
     async displayObservation(result, signal) {

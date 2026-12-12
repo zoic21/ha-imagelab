@@ -249,6 +249,12 @@ class ComparisonStore(ResultStore):
                 entry = self.hass.config_entries.async_get_entry(self.profile_id)
                 if entry is None or entry.data.get(CONF_MODULE) != "comparison":
                     raise ImageError("profile_not_found")
+                if (
+                    operation == "delete_state"
+                    and entry.options.get("output") == "binary"
+                    and values["state_id"] in (entry.options.get("on_state"), entry.options.get("off_state"))
+                ):
+                    raise ImageError("state_in_use")
                 return await self.hass.async_add_executor_job(
                     self._apply, operation, values, capture
                 )
@@ -260,10 +266,9 @@ class ComparisonStore(ResultStore):
 
     def _run(
         self,
-        frame: ImageFrame | None,
+        frame: ImageFrame,
         gallery: ComparisonData,
     ) -> tuple[ModuleResult, ImageFrame]:
-        assert frame is not None
         engine = gallery["settings"]["engine"]
         if gallery.get("reference_review"):
             validate_image(frame.content)
@@ -279,7 +284,7 @@ class ComparisonStore(ResultStore):
 
     async def async_run(
         self,
-        frame: ImageFrame | None,
+        frame: ImageFrame,
         settings: Settings | None,
     ) -> tuple[ModuleResult, ImageFrame]:
         """Run against a consistent gallery while keeping I/O off the event loop."""

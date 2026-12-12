@@ -108,6 +108,7 @@ def test_same_camera_and_different_schedules_share_due_frames():
                     )
 
             coordinator = Mock()
+            coordinator.analysis_lock = asyncio.Lock()
             coordinator.config_entry.data = {"entity_id": "camera.example"}
             coordinator.async_process_capture = AsyncMock(side_effect=process)
             schedule.profiles[coordinator] = minutes

@@ -76,7 +76,8 @@ def analysis_pixels(
 ) -> Iterator[tuple[Image.Image, ImageFrame]]:
     """Give the processor decoded pixels and preserve the exact frame for history."""
     with Image.open(BytesIO(frame.content)) as source:
-        if region is None:
+        # A manually entered full frame must use the same JPEG decode as no crop.
+        if region is None or region == {"x": 0, "y": 0, "width": 1, "height": 1}:
             yield source, frame
             return
         bounds = (region["x"], region["y"], region["width"], region["height"])

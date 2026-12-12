@@ -1,59 +1,33 @@
-const snapSheet = "ha-snap-bottom-sheet";
-const resizableSheet = "ha-resizable-bottom-sheet";
 const mobileDialog = "(max-width: 870px), (max-height: 500px)";
-function registeredSheet() {
-    if (customElements.get(snapSheet))
-        return snapSheet;
-    if (customElements.get(resizableSheet))
-        return resizableSheet;
-}
-let sheetLoad;
-function loadSheet() {
-    const registered = registeredSheet();
-    if (registered)
-        return Promise.resolve(registered);
-    // The native resize gesture is registered by Home Assistant's automation editor.
-    return sheetLoad ??= (async () => {
-        if (!customElements.get("ha-panel-config")) {
-            const app = document.querySelector("home-assistant");
-            const main = app?.shadowRoot?.querySelector("home-assistant-main");
-            const resolver = main?.shadowRoot?.querySelector("partial-panel-resolver");
-            const configPanel = Object.values(resolver?.hass?.panels ?? {})
-                .find(panel => panel.component_name === "config");
-            await resolver?.routerOptions?.routes?.[configPanel?.url_path ?? "config"]?.load?.();
-        }
-        if (customElements.get("ha-panel-config")) {
-            const config = document.createElement("ha-panel-config");
-            await config.routerOptions?.routes?.automation?.load?.();
-        }
-        return registeredSheet();
-    })().catch(() => undefined).finally(() => { sheetLoad = undefined; });
-}
+const dialogAttributes = ["header-title", "header-subtitle", "width", "type", "aria-describedby", "prevent-scrim-close"];
 export const dialogStyles = `
   image-lab-dialog:not([hidden]) { display: contents; }
-  .image-lab-modal {
-    position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none;
-    padding: 0; margin: 0; border: 0; background: transparent; color: inherit; overflow: visible;
-  }
-  .image-lab-modal::backdrop { background: var(--ha-bottom-sheet-scrim-color, var(--mdc-dialog-scrim-color, rgb(0 0 0 / .32))); }
-  .image-lab-modal > * {
-    position: fixed; inset: 0;
-    --ha-bottom-sheet-handle-padding: 0px;
-    --ha-bottom-sheet-scrim-color: transparent;
-    --ha-bottom-sheet-surface-background: var(--ha-dialog-surface-background, var(--card-background-color));
-    --ha-bottom-sheet-inset-left: 0px;
-    --ha-bottom-sheet-inset-right: 0px;
-  }
-  .image-lab-sheet {
-    display: flex; flex-direction: column; flex: 1; min-height: 0;
-    box-sizing: border-box; padding-block-start: 20px;
+  .image-lab-sheet[open] {
+    position: fixed; inset: auto 0 0; display: flex; flex-direction: column;
+    width: 100%; max-width: none; max-height: min(90dvh, calc(100dvh - 48px));
+    box-sizing: border-box; margin: 0; padding: 0; border: 0; overflow: hidden;
+    border-radius: var(--ha-border-radius-xl, 24px) var(--ha-border-radius-xl, 24px) 0 0;
     padding-left: var(--safe-area-inset-left, 0px);
     padding-right: var(--safe-area-inset-right, 0px);
+    background: var(--ha-dialog-surface-background, var(--card-background-color));
+    color: var(--primary-text-color);
   }
-  .image-lab-sheet > ha-dialog-header { flex: none; touch-action: none; }
+  .image-lab-sheet[open]:not([data-resized]) { max-height: min(72dvh, calc(100dvh - 48px)); }
+  .image-lab-sheet::backdrop {
+    background: var(--ha-bottom-sheet-scrim-color, var(--mdc-dialog-scrim-color, rgb(0 0 0 / .32)));
+  }
+  .image-lab-sheet > ha-dialog-header { flex: none; }
+  .image-lab-sheet-resize {
+    align-self: center; display: grid; place-items: center; flex: none;
+    width: 56px; height: 24px; padding: 0; border: 0; background: transparent;
+    color: var(--secondary-text-color); cursor: ns-resize; touch-action: none;
+  }
+  .image-lab-sheet-resize::before {
+    content: ""; width: 32px; height: 4px; background: currentColor; border-radius: 2px;
+  }
+  .image-lab-sheet-resize:focus-visible { outline: 2px solid var(--primary-color); outline-offset: -2px; }
   .image-lab-sheet-body {
-    flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain;
-    padding: 20px;
+    flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 20px;
   }
   .image-lab-sheet-body:last-child {
     padding-block-end: max(20px, var(--safe-area-inset-bottom, 0px));
@@ -61,28 +35,65 @@ export const dialogStyles = `
   .image-lab-sheet-footer {
     flex: none; border-top: 1px solid var(--divider-color);
     padding: 12px 20px max(12px, var(--safe-area-inset-bottom, 0px));
-  }
-  @media ${mobileDialog} {
-    image-lab-dialog > ha-dialog {
-      --ha-dialog-width-full: 100vw;
-      --ha-dialog-max-width: 100vw;
-    }
   }`;
-const dialogAttributes = ["header-title", "header-subtitle", "width", "type", "aria-describedby", "prevent-scrim-close"];
-// Keep the form and its listeners in the panel's DOM whichever surface displays it.
+function resizeSheet(sheet, handle) {
+    const maxHeight = () => Math.min(innerHeight * 0.9, innerHeight - 48);
+    let initialHeight;
+    const collapsedHeight = () => initialHeight ??= sheet.getBoundingClientRect().height;
+    const setHeight = (height) => {
+        const maximum = maxHeight();
+        const initial = collapsedHeight();
+        const minimum = Math.min(initial, maximum * 0.48);
+        const next = Math.min(maximum, Math.max(minimum, height));
+        sheet.dataset.resized = "";
+        sheet.style.height = `${next}px`;
+        handle.setAttribute("aria-expanded", String(next > Math.min(initial, maximum) + 1));
+    };
+    handle.setAttribute("aria-expanded", "false");
+    let drag;
+    let dragged = false;
+    handle.addEventListener("pointerdown", event => {
+        if (event.button !== 0 || drag)
+            return;
+        dragged = false;
+        drag = { pointer: event.pointerId, top: event.clientY, height: sheet.getBoundingClientRect().height };
+        handle.setPointerCapture(event.pointerId);
+    });
+    handle.addEventListener("pointermove", event => {
+        if (!drag || drag.pointer !== event.pointerId)
+            return;
+        const distance = drag.top - event.clientY;
+        if (!dragged && Math.abs(distance) < 4)
+            return;
+        dragged = true;
+        setHeight(drag.height + distance);
+    });
+    handle.addEventListener("lostpointercapture", () => { drag = undefined; });
+    handle.addEventListener("click", event => {
+        if (event.detail && dragged)
+            return;
+        if (handle.getAttribute("aria-expanded") === "false") {
+            setHeight(maxHeight());
+            return;
+        }
+        initialHeight = undefined;
+        delete sheet.dataset.resized;
+        sheet.style.removeProperty("height");
+        handle.setAttribute("aria-expanded", "false");
+    });
+}
+// Move the existing content so its listeners and form values survive a dialog open or close.
 class ImageLabDialog extends HTMLElement {
     static observedAttributes = ["open", "inert", ...dialogAttributes];
-    request = 0;
     surface;
     titleElement;
     subtitle;
     connectedCallback() {
         this.hidden = true;
         if (this.hasAttribute("open"))
-            void this.show();
+            this.show();
     }
     disconnectedCallback() {
-        this.request++;
         this.unmount();
     }
     attributeChangedCallback(name, before, value) {
@@ -95,35 +106,51 @@ class ImageLabDialog extends HTMLElement {
             if (this.surface)
                 this.surface.element.setAttribute("open", "");
             else
-                void this.show();
+                this.show();
+        }
+        else if (this.surface?.element instanceof HTMLDialogElement) {
+            this.finish(this.surface);
         }
         else {
-            this.request++;
-            const surface = this.surface;
-            if (surface?.sheet)
-                this.finish(surface);
-            else
-                surface?.element.removeAttribute("open");
+            this.surface?.element.removeAttribute("open");
         }
     }
-    async show() {
-        const request = ++this.request;
+    show() {
         const root = this.getRootNode();
         const narrow = root instanceof ShadowRoot && root.host.hasAttribute("narrow");
-        const tag = narrow || matchMedia(mobileDialog).matches ? await loadSheet() : undefined;
-        if (!this.isConnected || request !== this.request || !this.hasAttribute("open"))
-            return;
         const content = Array.from(this.childNodes);
         this.hidden = false;
-        if (tag)
-            this.showSheet(tag, content);
-        else
-            this.showDesktop(content);
+        if (this.getAttribute("type") !== "alert" && (narrow || matchMedia(mobileDialog).matches)) {
+            this.showSheet(content);
+        }
+        else {
+            this.showDialog(content);
+        }
     }
-    showDesktop(content) {
+    showDialog(content) {
         const element = document.createElement("ha-dialog");
         const surface = this.surface = { element, content };
         this.updateSurface();
+        element.addEventListener("opened", event => {
+            if (event.target !== element)
+                return;
+            const webAwesome = element.shadowRoot?.querySelector("wa-dialog");
+            const dialog = webAwesome?.shadowRoot?.querySelector("dialog");
+            if (!dialog)
+                return;
+            const title = element.getAttribute("header-title");
+            // Older HA uses a Web Awesome dialog that references its hidden header.
+            if (title && dialog.getAttribute("aria-labelledby") === "title" &&
+                !webAwesome?.shadowRoot?.getElementById("title")) {
+                dialog.removeAttribute("aria-labelledby");
+                dialog.setAttribute("aria-label", title);
+            }
+            const descriptionId = element.getAttribute("aria-describedby");
+            const description = descriptionId && element.querySelector(`#${CSS.escape(descriptionId)}`);
+            if (description && dialog.ariaDescribedByElements?.length === 0) {
+                dialog.ariaDescribedByElements = [description];
+            }
+        });
         element.addEventListener("closed", event => {
             if (event.target !== element)
                 return;
@@ -134,15 +161,17 @@ class ImageLabDialog extends HTMLElement {
         this.append(element);
         element.setAttribute("open", "");
     }
-    showSheet(tag, content) {
+    get preventDismiss() {
+        return this.inert || this.hasAttribute("prevent-scrim-close");
+    }
+    showSheet(content) {
         const element = document.createElement("dialog");
-        element.className = "image-lab-modal";
-        if (this.getAttribute("type") === "alert")
-            element.setAttribute("role", "alertdialog");
-        const sheet = document.createElement(tag);
-        const surface = this.surface = { element, sheet, content };
-        const frame = document.createElement("div");
-        frame.className = "image-lab-sheet";
+        element.className = "image-lab-sheet";
+        this.surface = { element, content };
+        const handle = document.createElement("button");
+        handle.className = "image-lab-sheet-resize";
+        handle.type = "button";
+        handle.setAttribute("aria-label", this.getAttribute("resize-label") ?? "Resize dialog");
         const header = document.createElement("ha-dialog-header");
         header.setAttribute("show-border", "");
         const close = document.createElement("ha-icon-button");
@@ -172,62 +201,57 @@ class ImageLabDialog extends HTMLElement {
             else
                 body.append(node);
         }
-        // Leave resizing to the native handle and keep scrolling, panning and drawing in the content.
-        for (const contentArea of [body, footer]) {
-            contentArea.addEventListener("touchstart", event => event.stopPropagation(), { passive: true });
-        }
-        frame.append(header, body);
+        element.append(handle, header, body);
         if (footer.childElementCount)
-            frame.append(footer);
-        sheet.append(frame);
-        sheet.addEventListener("bottom-sheet-closed", event => {
-            if (event.target === sheet)
-                this.finish(surface);
-        });
+            element.append(footer);
         element.addEventListener("cancel", event => {
             event.preventDefault();
-            if (!this.inert)
+            if (!this.preventDismiss)
                 this.removeAttribute("open");
+        });
+        const backdrop = (event) => event.target === element && event.clientY < element.getBoundingClientRect().top;
+        let pressedBackdrop = false;
+        element.addEventListener("pointerdown", event => { pressedBackdrop = backdrop(event); });
+        element.addEventListener("click", event => {
+            if (pressedBackdrop && backdrop(event) && !this.preventDismiss)
+                this.removeAttribute("open");
+            pressedBackdrop = false;
         });
         this.updateSurface();
         this.append(element);
-        // Keep the page behind the native sheet inert, with native focus restoration.
         element.showModal();
-        element.append(sheet);
-        if (tag === resizableSheet) {
-            // The legacy sheet enables its full resize range after the opening transition.
-            void sheet.updateComplete?.then(() => sheet.getBoundingClientRect());
-        }
-        (frame.querySelector("[autofocus]") ?? close).focus({ preventScroll: true });
+        resizeSheet(element, handle);
+        (element.querySelector("[autofocus]") ?? close).focus({ preventScroll: true });
     }
     updateSurface() {
         const surface = this.surface;
         if (!surface)
             return;
-        if (surface.sheet) {
+        const { element } = surface;
+        if (element instanceof HTMLDialogElement) {
+            // showModal() escapes inert ancestors. Lock the actual modal during saves.
+            element.inert = this.inert;
             const title = this.getAttribute("header-title") ?? "";
             const subtitle = this.getAttribute("header-subtitle") ?? "";
             this.titleElement.textContent = title;
             this.subtitle.textContent = subtitle;
             this.subtitle.hidden = !subtitle;
-            surface.element.setAttribute("aria-label", title);
-            const protectedForm = this.inert || this.hasAttribute("prevent-scrim-close");
-            surface.sheet.dismissable = !protectedForm;
-            surface.sheet.persistent = protectedForm;
+            element.setAttribute("aria-label", title);
             const description = this.getAttribute("aria-describedby");
             if (description === null)
-                surface.element.removeAttribute("aria-describedby");
+                element.removeAttribute("aria-describedby");
             else
-                surface.element.setAttribute("aria-describedby", description);
+                element.setAttribute("aria-describedby", description);
         }
         else {
             for (const name of dialogAttributes) {
                 const value = this.getAttribute(name);
                 if (value === null)
-                    surface.element.removeAttribute(name);
+                    element.removeAttribute(name);
                 else
-                    surface.element.setAttribute(name, value);
+                    element.setAttribute(name, value);
             }
+            element.toggleAttribute("prevent-scrim-close", this.preventDismiss);
         }
     }
     finish(surface) {
@@ -252,9 +276,10 @@ class ImageLabDialog extends HTMLElement {
 }
 if (!customElements.get("image-lab-dialog"))
     customElements.define("image-lab-dialog", ImageLabDialog);
-export function createDialog(title, closeLabel) {
+export function createDialog(title, labels) {
     const dialog = document.createElement("image-lab-dialog");
     dialog.setAttribute("header-title", title);
-    dialog.setAttribute("close-label", closeLabel);
+    dialog.setAttribute("close-label", labels.close);
+    dialog.setAttribute("resize-label", labels.resizeDialog);
     return dialog;
 }

@@ -1,5 +1,15 @@
 # Nouveautés d’Image Lab
 
+## 0.3.6
+
+**À vérifier dans vos automatisations.** Si une analyse échoue (caméra indisponible, identifiant introuvable, etc.), l’action `image_lab.analyze` signale désormais une erreur Home Assistant au lieu de renvoyer `status: error`. Pour poursuivre l’automatisation dans ce cas, ajoutez `continue_on_error: true` à l’action et vérifiez que la variable de réponse existe avant de la lire. Un résultat indéterminé conserve le statut `unknown`.
+
+- **Analyses à la demande.** Le bouton « Tester » et les appels à `image_lab.analyze` interrompent le délai de confirmation automatique en cours pour la même analyse et demandent leur propre capture.
+- **Capteurs binaires.** Image Lab empêche la suppression d’un état encore associé au capteur. Pour modifier l’association, ouvrez **Réglages → Publication**.
+- **Comparaison et historique.** Le moteur Pillow réutilise mieux les images déjà préparées dans les grandes galeries. L’historique s’affiche correctement après un aller-retour rapide entre les onglets.
+- **Caméras et couleurs.** Image Lab évite de solliciter une caméra lorsque toutes les analyses prévues sont déjà occupées. Une zone couvrant toute l’image donne la même palette JPEG qu’une analyse sans recadrage.
+- **Interface.** Sur mobile, la zone reste verrouillée pendant son enregistrement. Les fenêtres redimensionnables conservent la pleine largeur et les titres des dialogues sont accessibles aux lecteurs d’écran sur Home Assistant 2026.10.
+
 ## 0.3.5
 
 - **Fenêtres sur mobile.** Les marges sont harmonisées avec celles d’Alert Manager. Les fenêtres s’affichent sur toute la largeur. Faites glisser la poignée pour ajuster leur hauteur.

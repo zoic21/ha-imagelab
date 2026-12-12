@@ -183,7 +183,7 @@ export async function editMeter(
 ) {
   const labels = language.startsWith("fr") ? meterStrings.fr : meterStrings.en;
   const common = language.startsWith("fr") ? panelStrings.fr : panelStrings.en;
-  const dialog = createDialog(labels.configure, common.close);
+  const dialog = createDialog(labels.configure, common);
   dialog.className = "meter-dialog";
   dialog.setAttribute("width", "large");
   dialog.setAttribute("prevent-scrim-close", "");

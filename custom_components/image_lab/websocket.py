@@ -16,7 +16,7 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
-from .analysis import resolve_entity_id
+from .analysis import async_run_preview, resolve_entity_id
 from .const import (
     CONF_IMAGE_REVISION,
     CONF_MODULE,
@@ -26,10 +26,11 @@ from .const import (
     DEFAULT_PALETTE_SIZE,
     DOMAIN,
 )
+from .images import ImageError
 from .meter import METER_SEED
 from .module_settings import async_module_settings
 from .publication import async_set_publication, publication_settings
-from .result_store import SIGNAL_CAPTURE_SAVED, observation_response
+from .result_store import SIGNAL_CAPTURE_SAVED
 
 
 @callback
@@ -145,11 +146,8 @@ async def async_test_source(
     elif entry.state is not ConfigEntryState.LOADED or entry.runtime_data is None:
         response = {"status": "error", "reason": "profile_unavailable", "image_id": None}
     else:
-        result, observation = await entry.runtime_data.async_run_manual()
-        if observation is not None:
-            response = observation_response(observation)
-        elif result.frame is not None:
-            response = {"status": "error", "reason": "storage_error", "image_id": None}
-        else:
-            response = {**result.response, "image_id": None}
+        try:
+            response = await async_run_preview(entry)
+        except ImageError as err:
+            response = {"status": "error", "reason": err.reason, "image_id": None}
     connection.send_result(msg["id"], response)

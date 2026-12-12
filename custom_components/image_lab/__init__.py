@@ -17,6 +17,7 @@ from homeassistant.core import (
     SupportsResponse,
     callback,
 )
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.service import async_register_admin_service
@@ -57,12 +58,29 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     async def async_handle_analyze(call: ServiceCall) -> ServiceResponse:
         profile_id = call.data[CONF_PROFILE_ID]
         entry = hass.config_entries.async_get_entry(profile_id)
-        if entry and entry.domain == DOMAIN and entry.state is ConfigEntryState.LOADED:
-            coordinator = entry.runtime_data
-            if coordinator is not None:
-                result, _ = await coordinator.async_run_manual()
-                return result.response
-        return (await async_analyze(hass, profile_id)).response
+        coordinator = (
+            entry.runtime_data
+            if entry and entry.domain == DOMAIN and entry.state is ConfigEntryState.LOADED
+            else None
+        )
+        if coordinator is None:
+            result = await async_analyze(hass, profile_id)
+        else:
+            result, _ = await coordinator.async_run_manual()
+        if result.response["status"] == "error":
+            reason = result.response["reason"]
+            if reason == "profile_not_found":
+                raise ServiceValidationError(
+                    translation_domain=DOMAIN,
+                    translation_key="analysis_not_found",
+                    translation_placeholders={"profile_id": profile_id},
+                )
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="analysis_failed",
+                translation_placeholders={"reason": str(reason)},
+            )
+        return result.response
 
     async_register_admin_service(
         hass,

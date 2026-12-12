@@ -260,7 +260,7 @@ export class CaptureHistory<T extends Capture> {
       const blob = await options.image(item.id, signal, false);
       signal.throwIfAborted();
       const language = this.labels === historyStrings.fr ? "fr" : "en";
-      const dialog = createDialog(this.labels.capture, panelStrings[language].close);
+      const dialog = createDialog(this.labels.capture, panelStrings[language]);
       const content = document.createElement("div");
       content.className = "history-detail";
       const image = document.createElement("img");

@@ -14,7 +14,7 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.util.file import WriteError
 
-from .analysis import async_analyze
+from .analysis import async_analyze, async_run_preview
 from .comparison_store import ComparisonStore, get_comparison_store
 from .const import DOMAIN
 from .http import RESPONSE_HEADERS, admin_profile
@@ -292,15 +292,7 @@ class ComparisonView(HomeAssistantView):
             "settings" not in values and entry is not None
             and entry.state is ConfigEntryState.LOADED and entry.runtime_data
         ):
-            result, observation = await entry.runtime_data.async_run_manual()
-            if result.frame is not None and observation is None:
-                raise ImageError("storage_error")
-            return self.json(
-                observation_response(observation) if observation is not None else {
-                    **result.response, "image_id": None,
-                },
-                headers=RESPONSE_HEADERS,
-            )
+            return self.json(await async_run_preview(entry), headers=RESPONSE_HEADERS)
         result = await async_analyze(
             hass,
             profile_id,

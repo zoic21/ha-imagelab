@@ -54,7 +54,7 @@ La publication dans Home Assistant se configure dans **Image Lab → Réglages �
 | Palette | Couleur dominante au format hexadécimal |
 | Lecture de compteur | Index cumulé pour l’eau, le gaz ou l’électricité, activé à la création |
 
-Pour suivre un volet, créer les états **Ouvert** et **Fermé** dans **Références**, y classer des captures de la caméra et régler les seuils dans **Réglages**. Dans **Publication**, choisir **Capteur binaire**, sélectionner la classe **Ouverture**, associer **Ouvert** à « activé » et **Fermé** à « désactivé ». Une image ambiguë ou un troisième état donne `unknown`. Une caméra inaccessible donne `unavailable`. Les associations survivent au renommage d’un état.
+Pour suivre un volet, créer les états **Ouvert** et **Fermé** dans **Références**, y classer des captures de la caméra et régler les seuils dans **Réglages**. Dans **Publication**, choisir **Capteur binaire**, sélectionner la classe **Ouverture**, associer **Ouvert** à « activé » et **Fermé** à « désactivé ». Une image ambiguë ou un troisième état donne `unknown`. Une caméra inaccessible donne `unavailable`. Les associations survivent au renommage d’un état. Pour supprimer un état associé, modifiez d’abord l’association dans **Publication** ou désactivez la sortie binaire.
 
 Le capteur de palette expose toutes les couleurs dans les attributs `palette_hex` et `palette_rgb`. Les deux entités de détection d’objets exposent `objects` (catégorie, confiance et cadre normalisé pour chaque objet), `counts` (nombre par catégorie), `count` et `truncated`.
 
@@ -64,7 +64,7 @@ Dans la fiche de l’analyse, ouvrir **Réglages → Publication**. Avec une cam
 
 Dans **Publication**, le champ **Confirmation** s’applique aux analyses caméra lancées selon l’intervalle configuré dans Image Lab. Le délai accepte de 1 à 60 secondes. La valeur 0 désactive la confirmation. Le premier état connu est publié immédiatement. Lorsqu’une analyse planifiée détecte un changement, Image Lab attend le délai choisi et prend une nouvelle photo. Deux valeurs identiques publient le nouvel état. Une seconde valeur différente ou indéterminée conserve l’état précédent jusqu’à la prochaine analyse. Une erreur de caméra rend l’entité indisponible.
 
-Le bouton **Tester** et l’action `image_lab.analyze` traitent une seule capture et publient son résultat immédiatement, y compris quand Home Assistant exécute l’action dans une automatisation. En comparaison planifiée, les deux prises de vue suivent les réglages de captures automatiques du profil.
+Le bouton **Tester** et l’action `image_lab.analyze` traitent une seule capture et publient son résultat immédiatement, y compris quand Home Assistant exécute l’action dans une automatisation. Si une confirmation est encore dans son délai d’attente, la demande manuelle interrompt ce délai et prend sa propre photo. En comparaison planifiée, les deux prises de vue suivent les réglages de captures automatiques du profil.
 
 ### Suivre plusieurs zones sur une caméra
 
@@ -92,7 +92,7 @@ Un changement de caméra remet la zone à l’image entière et suspend la recon
 
 Dans **Réglages → Moteur de comparaison**, choisir **Pillow** ou **Tarsius (ncnn)**. **Enregistrer** applique le moteur aux tests, à l’action et aux analyses périodiques. Les profils existants utilisent Pillow par défaut.
 
-Pillow mesure une distance (la plus petite gagne) et utilise les deux seuils du profil. Tarsius mesure une similarité (la plus grande gagne) avec son propre critère de décision. Il utilise la même zone et la même galerie, avec au moins deux états et une référence exploitable par état. Home Assistant installe Tarsius à sa première utilisation. Une analyse indécise donne `unknown`.
+Pillow mesure une distance (la plus petite gagne) et utilise les deux seuils du profil. Tarsius mesure une similarité (la plus grande gagne) avec son propre critère de décision. Il utilise la même zone et la même galerie, avec au moins deux états et une référence exploitable par état. Une analyse indécise donne `unknown`.
 
 Les originaux sont conservés dans la configuration Home Assistant. Le cadrage s’applique à chaque image lors du calcul.
 
@@ -161,7 +161,7 @@ data:
 response_variable: analysis
 ```
 
-La réponse contient un `status` commun et un objet `data` propre au module. La comparaison indique le moteur utilisé dans `data.engine` et renvoie `data.state`, `data.scores`, `data.ref_counts`, l’écart entre les deux meilleurs états et l’identifiant de la référence la plus proche quand ils sont disponibles. Avec Pillow, `data.distance` est la meilleure distance. Avec Tarsius, `data.scores` contient les similarités et `data.distance` ne s’applique pas. Une distance trop élevée ou un écart insuffisant donnent `status: unknown` et `data.state: unknown`. Une source indisponible donne `status: error`. Le champ `reason` précise la cause. Un lecteur sans pochette renvoie `reason: source_no_image`.
+La réponse contient un `status` commun et un objet `data` propre au module. La comparaison indique le moteur utilisé dans `data.engine` et renvoie `data.state`, `data.scores`, `data.ref_counts`, l’écart entre les deux meilleurs états et l’identifiant de la référence la plus proche quand ils sont disponibles. Avec Pillow, `data.distance` est la meilleure distance. Avec Tarsius, `data.scores` contient les similarités et `data.distance` ne s’applique pas. Une distance trop élevée ou un écart insuffisant donnent `status: unknown` et `data.state: unknown`. Le champ `reason` précise la cause d’un résultat indéterminé. Un identifiant introuvable ou une analyse impossible (source indisponible, lecteur sans pochette, etc.) provoque une erreur Home Assistant. Pour qu’une automatisation continue malgré l’erreur, ajouter `continue_on_error: true` à l’action et vérifier que `analysis` existe avant de lire sa réponse.
 
 La palette renvoie `data.dominant_rgb`, `data.dominant_hex`, `data.palette_rgb` et `data.palette_hex`. Les champs Pyscript `color1_rgb`, `color1` et les suivants restent disponibles dans `data`, jusqu’à la taille choisie. `data.extracted_count` compte les couleurs extraites avant répétition et `data.repeated_count` indique le nombre d’entrées ajoutées. Une image noire ou totalement transparente donne un gris clair de secours.
 

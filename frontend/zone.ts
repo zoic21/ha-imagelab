@@ -9,7 +9,7 @@ export async function editZone(
   url: string, request: (url: string, options?: RequestInit) => Promise<Response>,
   signal: AbortSignal, onSaved?: (region: Region | null) => void,
 ) {
-  const dialog = createDialog(labels.zone, labels.close);
+  const dialog = createDialog(labels.zone, labels);
   dialog.innerHTML = `
     <style>
     .zoneFrame { position:relative; touch-action:none; user-select:none; cursor:crosshair;
@@ -79,14 +79,15 @@ export async function editZone(
   dialog.addEventListener("closed", close, { once: true });
   signal.addEventListener("abort", close, { once: true });
   save.onclick = async () => {
+    const submitted = region;
     dialog.inert = true;
     save.setAttribute("loading", "");
     try {
       const response = await request(url, { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ region }), signal: scope.signal });
+        body: JSON.stringify({ region: submitted }), signal: scope.signal });
       if (!response.ok) throw Error();
       scope.signal.throwIfAborted();
-      onSaved?.(region);
+      onSaved?.(submitted);
       close();
     } catch {
       if (!scope.signal.aborted) { alert.hidden = false; alert.textContent = labels.saveZoneError; }

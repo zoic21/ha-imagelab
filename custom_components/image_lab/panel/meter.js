@@ -166,7 +166,7 @@ function bindMeterPreview(viewport, canvas, stage, image, region, blocked, butto
 export async function editMeter(host, language, url, request, signal, saved) {
     const labels = language.startsWith("fr") ? meterStrings.fr : meterStrings.en;
     const common = language.startsWith("fr") ? panelStrings.fr : panelStrings.en;
-    const dialog = createDialog(labels.configure, common.close);
+    const dialog = createDialog(labels.configure, common);
     dialog.className = "meter-dialog";
     dialog.setAttribute("width", "large");
     dialog.setAttribute("prevent-scrim-close", "");

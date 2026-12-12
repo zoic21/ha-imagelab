@@ -116,3 +116,31 @@ def test_tarsius_uses_training_images_and_preserves_state_ids(tmp_path):
     assert (
         compare_tarsius(frame, gallery, tmp_path).reason == "tarsius_needs_references"
     )
+
+
+def test_gallery_over_cache_limit_scores_tail_without_rereading_everything(tmp_path, monkeypatch):
+    from unittest.mock import Mock
+
+    from custom_components.image_lab import comparison
+
+    dark = png(Image.new("L", (32, 32), 0))
+    light = png(Image.new("L", (32, 32), 255))
+    refs = []
+    limit = comparison._REFERENCE_CACHE_SIZE
+    for index in range(limit + 1):
+        key = str(index)
+        (tmp_path / key).write_bytes(dark if index < limit else light)
+        refs.append({"id": key, "state_id": "a" if index < limit else "b", "name": key})
+    gallery = {
+        "settings": {"region": None, "max_distance": 0, "min_margin": 1},
+        "states": [{"id": "a", "name": "Dark"}, {"id": "b", "name": "Light"}],
+        "references": refs,
+    }
+    frame = validate_image(light)
+    assert compare(frame, gallery, tmp_path).data["state"] == "Light"
+    read = Mock(wraps=comparison.read_image_file)
+    monkeypatch.setattr(comparison, "read_image_file", read)
+    result = compare(frame, gallery, tmp_path)
+    assert result.data["reference_id"] == str(limit)
+    assert result.data["ref_counts"] == {"Dark": limit, "Light": 1}
+    read.assert_called_once_with(tmp_path / str(limit))

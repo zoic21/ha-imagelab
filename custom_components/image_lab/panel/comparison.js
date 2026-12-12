@@ -85,7 +85,6 @@ template.innerHTML = `
       background:transparent; -webkit-tap-highlight-color:transparent;
     }
     #scores > p { margin:0 0 var(--ha-space-1, 4px); }
-    .confirmationTitle { margin: 0; font: inherit; font-weight: var(--ha-font-weight-medium, 500); }
     table { width:100%; border-collapse:collapse; }
     td, th { padding:8px; text-align:start; border-bottom:1px solid var(--divider-color); overflow-wrap:anywhere; }
     td:nth-child(n+2), th:nth-child(n+2) { text-align:end; }
@@ -236,7 +235,7 @@ export class ImageLabComparison extends HTMLElement {
     result;
     captured = false;
     activity;
-    refreshPreview = false;
+    pendingRefresh;
     frameUrl;
     matchUrl;
     thumbnailUrls = [];
@@ -416,6 +415,7 @@ export class ImageLabComparison extends HTMLElement {
         this.get("addState").setAttribute("label", this.labels.add_state);
         this.get("captureDialog").setAttribute("header-title", this.labels.currentCapture);
         this.get("captureDialog").setAttribute("close-label", this.common.close);
+        this.get("captureDialog").setAttribute("resize-label", this.common.resizeDialog);
         this.get("stateName").setAttribute("label", this.labels.new_state);
         const engine = this.get("engine");
         engine.label = this.labels.engine;
@@ -435,7 +435,7 @@ export class ImageLabComparison extends HTMLElement {
         this.result = undefined;
         this.captured = false;
         this.activity = undefined;
-        this.refreshPreview = false;
+        this.pendingRefresh = undefined;
         this.matchId = undefined;
         this.setFrame();
         this.setMatch();
@@ -481,7 +481,8 @@ export class ImageLabComparison extends HTMLElement {
     }
     show(tab) {
         const changed = tab !== this.tab;
-        this.refreshPreview = tab === "preview" && this.tab !== tab && Boolean(this.gallery);
+        this.pendingRefresh = changed && this.gallery && (tab === "preview" || tab === "history")
+            ? tab : undefined;
         this.tab = tab;
         for (const key of tabs)
             this.get(key).hidden = tab !== key;
@@ -489,22 +490,24 @@ export class ImageLabComparison extends HTMLElement {
             this.history.clear();
         if (tab === "references")
             this.renderGallery();
-        else {
+        else
             this.clearThumbnails();
-            if (tab === "history")
-                void this.loadHistory();
-        }
         this.refresh();
-        this.loadLatestIfNeeded();
+        this.refreshTabIfNeeded();
         if (changed)
             this.dispatchEvent(new CustomEvent("analysis-tab-changed", {
                 detail: tab === "preview" ? "result" : tab,
             }));
     }
-    loadLatestIfNeeded() {
-        if (!this.refreshPreview || this.activity)
+    refreshTabIfNeeded() {
+        if (!this.pendingRefresh || this.activity)
             return;
-        this.refreshPreview = false;
+        const tab = this.pendingRefresh;
+        this.pendingRefresh = undefined;
+        if (tab === "history") {
+            void this.loadHistory();
+            return;
+        }
         void this.task(async (signal) => {
             const latest = await this.request("/latest", signal);
             if (latest && this.tab === "preview" && (latest.image_id !== this.result?.image_id || !this.frameUrl))
@@ -563,7 +566,7 @@ export class ImageLabComparison extends HTMLElement {
                 this.activity = undefined;
                 this.progress();
                 this.refresh();
-                this.loadLatestIfNeeded();
+                this.refreshTabIfNeeded();
             }
         }
     }
@@ -626,13 +629,8 @@ export class ImageLabComparison extends HTMLElement {
             if (result.status === "error")
                 throw new Error(result.reason ?? "failed");
             await this.displayObservation(result, signal);
-            if (this.tab === "history") {
-                this.setGallery(await this.request("", signal));
-                this.renderHistory();
-            }
-            else if (this.tab === "references") {
+            if (this.tab === "references")
                 this.renderGallery();
-            }
         }, "analyzing");
     }
     async displayObservation(result, signal) {
@@ -943,18 +941,13 @@ export class ImageLabComparison extends HTMLElement {
         return button;
     }
     confirmRemoval(question, name, remove) {
-        const dialog = createDialog(this.labels[question], this.common.close);
+        const dialog = createDialog(this.labels[question], this.common);
         dialog.setAttribute("type", "alert");
         dialog.setAttribute("width", "small");
         dialog.setAttribute("prevent-scrim-close", "");
         dialog.setAttribute("aria-describedby", "removalDescription");
-        const header = document.createElement("ha-dialog-header");
-        header.slot = "header";
-        const title = document.createElement("h2");
-        title.className = "confirmationTitle";
-        title.slot = "title";
-        title.textContent = this.labels[question];
-        header.append(title);
+        const navigation = document.createElement("span");
+        navigation.slot = "headerNavigationIcon";
         const item = document.createElement("p");
         item.id = "removalDescription";
         item.textContent = name;
@@ -975,7 +968,7 @@ export class ImageLabComparison extends HTMLElement {
             remove();
         };
         footer.append(cancel, confirm);
-        dialog.append(header, item, footer);
+        dialog.append(navigation, item, footer);
         dialog.addEventListener("closed", () => dialog.remove(), { once: true });
         this.get("dialogSlot").replaceChildren(dialog);
         dialog.setAttribute("open", "");
@@ -1005,7 +998,7 @@ export class ImageLabComparison extends HTMLElement {
             if (this.tab !== "references")
                 return;
             const url = URL.createObjectURL(blob);
-            const dialog = createDialog(ref.name, this.common.close);
+            const dialog = createDialog(ref.name, this.common);
             dialog.className = "referencePreview";
             const image = document.createElement("img");
             image.className = "original";
@@ -1042,7 +1035,7 @@ export class ImageLabComparison extends HTMLElement {
         const options = (this.gallery?.states ?? [])
             .filter(state => state.id !== ref.state_id)
             .map(state => ({ value: state.id, label: state.name }));
-        const dialog = createDialog(this.labels.move_reference, this.common.close);
+        const dialog = createDialog(this.labels.move_reference, this.common);
         dialog.setAttribute("width", "small");
         const target = document.createElement("ha-select");
         target.className = "moveTarget";

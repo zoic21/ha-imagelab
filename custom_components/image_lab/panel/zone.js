@@ -3,7 +3,7 @@ import { actionLabel } from "./action.js";
 import { createDialog } from "./dialog.js";
 import { numberField } from "./number-field.js";
 export async function editZone(host, region, labels, url, request, signal, onSaved) {
-    const dialog = createDialog(labels.zone, labels.close);
+    const dialog = createDialog(labels.zone, labels);
     dialog.innerHTML = `
     <style>
     .zoneFrame { position:relative; touch-action:none; user-select:none; cursor:crosshair;
@@ -78,15 +78,16 @@ export async function editZone(host, region, labels, url, request, signal, onSav
     dialog.addEventListener("closed", close, { once: true });
     signal.addEventListener("abort", close, { once: true });
     save.onclick = async () => {
+        const submitted = region;
         dialog.inert = true;
         save.setAttribute("loading", "");
         try {
             const response = await request(url, { method: "POST", headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ region }), signal: scope.signal });
+                body: JSON.stringify({ region: submitted }), signal: scope.signal });
             if (!response.ok)
                 throw Error();
             scope.signal.throwIfAborted();
-            onSaved?.(region);
+            onSaved?.(submitted);
             close();
         }
         catch {

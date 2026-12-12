@@ -29,16 +29,15 @@ from .meter import METER, METER_SEED, METER_SETTINGS, async_read_meter, meter_so
 from .models import ModuleResult
 from .object_detection import ObjectDetector
 from .palette import extract_palette
-from .result_store import get_result_store
+from .result_store import get_result_store, observation_response
 
 
 async def _async_palette(
     hass: HomeAssistant,
     entry: ConfigEntry,
-    frame: ImageFrame | None,
+    frame: ImageFrame,
     settings: Settings | None,
 ) -> tuple[ModuleResult, ImageFrame]:
-    assert frame is not None
     size = entry.data.get(CONF_PALETTE_SIZE, DEFAULT_PALETTE_SIZE)
     return await hass.async_add_executor_job(extract_palette, frame, size, entry.data.get("region"))
 
@@ -46,21 +45,18 @@ async def _async_palette(
 async def _async_compare(
     hass: HomeAssistant,
     entry: ConfigEntry,
-    frame: ImageFrame | None,
+    frame: ImageFrame,
     settings: Settings | None,
 ) -> tuple[ModuleResult, ImageFrame]:
-    return await get_comparison_store(hass, entry.entry_id).async_run(
-        frame, settings
-    )
+    return await get_comparison_store(hass, entry.entry_id).async_run(frame, settings)
 
 
 async def _async_detect_objects(
     hass: HomeAssistant,
     entry: ConfigEntry,
-    frame: ImageFrame | None,
+    frame: ImageFrame,
     settings: Settings | None,
 ) -> tuple[ModuleResult, ImageFrame]:
-    assert frame is not None
     key = f"{DOMAIN}.object_detector"
     if key not in hass.data:
         hass.data[key] = ObjectDetector()
@@ -77,10 +73,9 @@ async def _async_detect_objects(
 async def _async_meter(
     hass: HomeAssistant,
     entry: ConfigEntry,
-    frame: ImageFrame | None,
+    frame: ImageFrame,
     settings: Settings | None,
 ) -> tuple[ModuleResult, ImageFrame]:
-    assert frame is not None
     config = entry.data.get(METER_SETTINGS)
     if config is None or config["source"] != meter_source(entry.data):
         # This result still archives the original, even without running the reader.
@@ -97,7 +92,7 @@ class AnalysisModule:
 
     sources: tuple[SourceType, ...]
     process: Callable[
-        [HomeAssistant, ConfigEntry, ImageFrame | None, Settings | None],
+        [HomeAssistant, ConfigEntry, ImageFrame, Settings | None],
         Awaitable[tuple[ModuleResult, ImageFrame]],
     ]
 
@@ -126,6 +121,16 @@ class AnalysisResult:
 def resolve_entity_id(hass: HomeAssistant, value: str | None) -> str | None:
     """Resolve a registry ID, keeping a configured source valid after a rename."""
     return er.async_resolve_entity_id(er.async_get(hass), value) if value else None
+
+
+async def async_run_preview(entry: ConfigEntry) -> dict:
+    """Return the saved observation for a manual panel test over HTTP or WebSocket."""
+    result, observation = await entry.runtime_data.async_run_manual()
+    if observation is not None:
+        return observation_response(observation)
+    if result.frame is not None:
+        raise ImageError("storage_error")
+    return {**result.response, "image_id": None}
 
 
 async def async_analyze(

@@ -20,6 +20,7 @@ from .models import ModuleResult
 from .result_store import Observation
 
 MAX_COMPARE_SIZE = (640, 360)
+_REFERENCE_CACHE_SIZE = 96
 
 
 class Settings(TypedDict):
@@ -68,13 +69,15 @@ def _preprocess(image: Image.Image, size: tuple[int, int]) -> Image.Image:
     )
 
 
-@lru_cache(maxsize=96)
-def _reference_features(
+def _prepare_reference(
     path: Path, bounds: Bounds | None, size: tuple[int, int]
 ) -> Image.Image:
-    """Reuse small grayscale images when the same immutable reference is tested."""
+    """Prepare a grayscale image from an immutable reference."""
     with open_validated_image(read_image_file(path)) as image:
         return _preprocess(crop_image(image, bounds), size)
+
+
+_reference_features = lru_cache(maxsize=_REFERENCE_CACHE_SIZE)(_prepare_reference)
 
 
 def compare(frame: ImageFrame, gallery: ComparisonData, images: Path) -> ModuleResult:
@@ -97,10 +100,13 @@ def compare(frame: ImageFrame, gallery: ComparisonData, images: Path) -> ModuleR
     counts = dict.fromkeys(names.values(), 0)
     closest: dict[str, tuple[float, Reference]] = {}
 
-    for reference in gallery["references"]:
+    for index, reference in enumerate(gallery["references"]):
         label = names[reference["state_id"]]
+        # Scanning a gallery larger than the LRU would evict every entry on
+        # the next pass. Still score the tail, without displacing the prefix.
+        prepare = _reference_features if index < _REFERENCE_CACHE_SIZE else _prepare_reference
         try:
-            ref = _reference_features(images / reference["id"], bounds, size)
+            ref = prepare(images / reference["id"], bounds, size)
         except (OSError, ImageError):
             continue
 
